@@ -238,13 +238,7 @@ function ns.Keep(notice, author)
 	ns.Refresh()
 end
 
--- "LookingForGroup 39": the number tells which of the many copies it is.
-function ns.ChannelName(id)
-	local _, name, copy = GetChannelName(id)
-	return name and ((copy or 0) > 0 and name .. " " .. copy or name)
-end
-
-local function Heard(text, author, _, _, _, _, zoneChannel, id, channel, _, _, guid)
+local function Heard(text, author, _, _, _, _, zoneChannel, _, channel, _, _, guid)
 	if issecretvalue(text) or issecretvalue(author) then return end
 	-- Zone channels only: a private channel may reach players of another ruleset.
 	local server = zoneChannel ~= 0 and ns.ServerOf(guid)
@@ -252,7 +246,7 @@ local function Heard(text, author, _, _, _, _, zoneChannel, id, channel, _, _, g
 	if not ns.db.listen or author == ns.me or C_FriendList.IsIgnored(author) then return end
 	local notice = ns.Parse(text)
 	if not notice then return end
-	notice.channel = ns.ChannelName(id) or channel
+	notice.channel = channel -- "LookingForGroup 39"
 	if guid and guid ~= "" then notice.class = select(2, GetPlayerInfoByGUID(guid)) end
 	ns.Keep(notice, author)
 	if server then ns.PassOn(notice) end

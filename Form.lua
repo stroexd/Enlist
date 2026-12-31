@@ -189,9 +189,9 @@ local say = ns.Button(form, "Say in chat", 110, function(self)
 		root:CreateTitle("Fill the chat box for")
 		local channels = { GetChannelList() }
 		for i = 1, #channels, 3 do
-			local id, name = channels[i], channels[i + 1]
-			if not name:find("^EnlistBoard") then
-				root:CreateButton(id .. ". " .. (ns.ChannelName(id) or name), function() ChatFrameUtil.OpenChat("/" .. id .. " " .. Sentence(ns.MyNotice())) end)
+			local id, name = GetChannelName(channels[i]) -- with the number of the copy, unlike the list itself
+			if name and not name:find("^EnlistBoard") then
+				root:CreateButton(id .. ". " .. name, function() ChatFrameUtil.OpenChat("/" .. id .. " " .. Sentence(ns.MyNotice())) end)
 			end
 		end
 	end)
