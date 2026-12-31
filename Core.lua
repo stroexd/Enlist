@@ -35,7 +35,8 @@ function ns.Print(text)
 end
 
 local waiting
-function ns.Refresh()
+function ns.Refresh(news)
+	if news and ns.window then ns.window.news = true end
 	if waiting or not (ns.window and ns.window:IsVisible()) then return end
 	waiting = true
 	C_Timer.After(0, function()
@@ -134,7 +135,7 @@ local function AddFinderButton()
 	button:SetText("Find a guild")
 	button:SetScript("OnClick", function()
 		ns.window:Show() -- asks the server, which closing the other window would use up the click for
-		HideUIPanel(CommunitiesFrame)
+		if not InCombatLockdown() then HideUIPanel(CommunitiesFrame) end
 	end)
 end
 EventUtil.ContinueOnAddOnLoaded("Blizzard_Communities", AddFinderButton)

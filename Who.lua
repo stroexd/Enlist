@@ -88,7 +88,7 @@ end
 function ns.AskGuild(name)
 	return Ask({
 		guild = name,
-		fits = function(row) return row.fullGuildName:lower():find(name:lower(), 1, true) end,
+		fits = function(row) return name:find("[\128-\255]") or row.fullGuildName:lower():find(name:lower(), 1, true) end, -- lower() only knows a-z
 	}, ('g-"%s"'):format(name))
 end
 
@@ -124,7 +124,7 @@ ns.On("WHO_LIST_UPDATE", function()
 				local notice = ns.db.loose[row.fullName]
 				if notice then
 					ns.db.loose[row.fullName] = nil
-					guild.notice = guild.notice or notice
+					if not guild.notice or notice.pinned then guild.notice = notice end
 				end
 				local key = name:lower()
 				if request.near then
@@ -138,30 +138,30 @@ ns.On("WHO_LIST_UPDATE", function()
 		end
 	end
 
-	if request.guild then
-		local key = request.guild:lower()
-		local guild = ns.db.guilds[key]
-		if guild then
-			local own = asked[key] or {}
-			ns.rows[key] = own
-			guild.count, guild.countAt, guild.more = #own, time(), #rows >= MAX_ROWS or nil
-			Remember(guild, #own)
-		end
-		if #rows == 0 then ns.missed = key end
-	elseif request.player and not ns.guildOf[request.player] and ns.db.loose[request.player] then
-		ns.db.loose[request.player].missed = true
+	local name = request.guild or request.player and ns.guildOf[request.player]
+	local key = name and name:lower()
+	if request.guild and not ns.db.guilds[key] and CountTable(asked) == 1 then key = next(asked) end -- part of a name was enough
+	local guild = key and ns.db.guilds[key]
+	if request.guild and guild then
+		local own = asked[key] or {}
+		ns.rows[key] = own
+		guild.count, guild.countAt, guild.more = #own, time(), #rows >= MAX_ROWS or nil
+		Remember(guild, #own)
 	end
+	if request.guild and #rows == 0 then ns.missed = key end
+	if request.player and not name and ns.db.loose[request.player] then ns.db.loose[request.player].missed = true end
 
-	-- A click on a card must not shuffle the board, everything else brings new cards.
+	-- A click on a card must not shuffle the board. Everything else brings new cards.
 	local selected = request.selected
-	ns.window.stale = not (request.guild and selected and selected.name == request.guild)
+	local clicked = selected and (request.guild and request.guild == selected.name or request.player and request.player == selected.author)
+	if not clicked then ns.window.stale = true end
 	-- Turn to the guild behind the answer, unless the player has turned to another page meanwhile.
-	local found = request.guild or request.player and ns.guildOf[request.player]
-	if found and ns.window.selected == selected then
-		local key = found:lower()
-		if not ns.db.guilds[key] and CountTable(asked) == 1 then key = next(asked) end
-		local guild = ns.db.guilds[key]
-		if guild then ns.window.selected = { key = key, name = guild.name, guild = guild } end
+	if guild and ns.window.selected == selected then
+		if clicked then
+			selected.key, selected.name, selected.guild, selected.author = key, guild.name, guild, nil
+		else
+			ns.window.selected = { key = key, name = guild.name, guild = guild }
+		end
 	end
 	Finish()
 end)

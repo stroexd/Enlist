@@ -99,7 +99,7 @@ for i = 1, 10 do
 	strip:SetPoint("BOTTOMLEFT", (i - 1) * 29 + 4, 26)
 	local count = ns.Text(looks, "GameFontBlackSmall", INK)
 	count:SetPoint("BOTTOM", strip, "TOP", 0, 1)
-	local day = ns.Text(looks, "GameFontBlackTiny", FADED)
+	local day = ns.Text(looks, "GameFontBlackSmall", FADED)
 	day:SetPoint("TOP", strip, "BOTTOM", 0, -2)
 	day:SetJustifyH("CENTER")
 	looks.bars[i] = { strip = strip, count = count, day = day }
@@ -215,13 +215,14 @@ local function FillNow(rows)
 	end
 end
 
-local function FillNotice(data)
+local function FillNotice(data, claimed)
 	local facts, roles = ns.Facts(data), ns.Names(ns.ROLES, data.roles)
 	if roles ~= "" then facts[#facts + 1] = (data.kind == "player" and "Plays " or "Looking for ") .. roles:lower() end
 	notice.facts:SetText(table.concat(facts, "\n"))
 	notice.body:SetText(data.text)
-	notice.source:SetText(data.pinned and ("Pinned by %s, %s"):format(data.by, ns.Ago(data.at))
+	notice.source:SetText((data.pinned and ("Pinned by %s, %s"):format(data.by, ns.Ago(data.at))
 		or ("%s in %s, %s%s"):format(data.by, data.channel or "chat", ns.Ago(data.at), data.via and ". Passed on by " .. data.via or ""))
+		.. (claimed and (". The server has not listed %s in this guild yet."):format(data.by) or ""))
 	local code = data.text:match("discord%.gg/([%w%-]+)") or data.text:match("discord%.com/invite/([%w%-]+)")
 	notice.link = code and "https://discord.gg/" .. code
 	notice.discord:SetShown(code ~= nil)
@@ -297,8 +298,9 @@ local function ShowGuild(entry)
 		now:Show()
 		roster:Show()
 	end
-	if guild.notice then
-		FillNotice(guild.notice)
+	local data = ns.NoticeOf(entry)
+	if data then
+		FillNotice(data, data ~= guild.notice)
 		notice:Show()
 	end
 	if guild.met then
@@ -345,21 +347,26 @@ function page:Fill(entry, view)
 		local class = data.class and LOCALIZED_CLASS_NAMES_MALE[data.class] or ""
 		self:ShowNotice(data, entry.name, strtrim((data.level and "Level " .. data.level .. " " or "") .. class), FADED, "Is looking for a guild.")
 	else
-		self:ShowNotice(entry.notice, entry.name, "Notice from chat", FADED, (entry.notice.missed
-			and "%s is offline or has no guild. You can still whisper." or "Find out which guild %s is in, then look inside."):format(entry.author))
+		local data = entry.notice
+		self:ShowNotice(data, entry.name, data.pinned and "Pinned notice" or "Notice from chat", FADED,
+			(data.guild and ns.missed == data.guild:lower() and "Nobody from that guild is online right now."
+			or data.guild and "Look inside to see whether %s is really in this guild."
+			or data.missed and "The server knows no guild for %s, who may be offline by now."
+			or "Find out which guild %s is in, then look inside."):format(entry.author))
 	end
 end
 
 -- Buttons ------------------------------------------------------------------------------------------------------------
 
 local function Author(entry)
-	local data = entry.notice or entry.guild and entry.guild.notice
+	local data = ns.NoticeOf(entry)
 	return data and data.by
 end
 
 local function Toggle(field)
 	local guild = ns.window.selected.guild
 	guild[field] = not guild[field] or nil
+	if field == "hidden" then ns.window.news = true end
 	ns.window:Update()
 end
 
@@ -377,7 +384,7 @@ function page:UpdateButtons(wait)
 	hide:SetShown(guild ~= nil)
 	if not entry then return end
 	look:SetEnabled(wait == 0)
-	look:SetText(wait > 0 and ("Wait %d s"):format(wait) or not guild and "Find guild" or guild.countAt and "Look again" or "Look inside")
+	look:SetText(wait > 0 and ("Wait %d s"):format(wait) or not guild and not entry.notice.guild and "Find guild" or guild and guild.countAt and "Look again" or "Look inside")
 	whisper:SetText(entry.player and "Whisper" or "Whisper author")
 	if guild then
 		save:SetText(guild.saved and "Unsave" or "Save")

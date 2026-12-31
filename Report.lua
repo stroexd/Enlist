@@ -8,7 +8,7 @@ window:SetPoint("CENTER", 0, 60)
 window:SetFrameStrata("DIALOG")
 window:EnableMouse(true)
 table.insert(UISpecialFrames, "EnlistCopyFrame")
-CreateFrame("Button", nil, window, "UIPanelCloseButtonDefaultAnchors")
+CreateFrame("Button", nil, window, "UIPanelCloseButtonDefaultAnchors"):SetScript("OnClick", function() window:Hide() end)
 
 local hint = ns.Text(window, "GameFontHighlight")
 hint:SetPoint("TOPLEFT", 18, -34)

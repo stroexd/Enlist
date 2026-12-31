@@ -159,6 +159,7 @@ local function Sentence(notice)
 		if roles ~= "" then line = line .. (line ~= "" and ". " or "") .. "Plays " .. roles end
 		tag = ("%sLevel %d %s looking for a guild. "):format(tag, notice.level, UnitClass("player"))
 	end
+	if #tag + #line + #notice.text > 245 then line = "" end -- the chat box ends at 255
 	return strtrim(tag .. line .. (line ~= "" and ". " or "") .. notice.text)
 end
 ns.Sentence = Sentence
@@ -224,8 +225,11 @@ end)
 
 function form:FillPreview()
 	self:Refresh()
-	local notice, pinned = ns.MyNotice(), ns.db.notice.isPinned
+	local notice, pinned, connected = ns.MyNotice(), ns.db.notice.isPinned, ns.IsConnected()
 	ns.window.page:ShowNotice(notice, notice and notice.guild or ns.me,
-		pinned and "On the board" or "Not pinned yet", pinned and GREEN or RED,
-		pinned and "It stays up while you are online. Changes go out by themselves." or "This is what others will see.")
+		not pinned and "Not pinned yet" or connected and "On the board" or "Waiting for the board", pinned and connected and GREEN or RED,
+		not pinned and "This is what others will see."
+		or connected and "It stays up while you are online. Changes go out by themselves."
+		or ns.db.share and "The shared channel is not joined yet. Your notice goes out as soon as it is."
+		or "Exchanging notices is switched off in the settings (the gear), so nobody sees it.")
 end

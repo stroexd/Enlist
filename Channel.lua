@@ -8,7 +8,8 @@ local SENT = Enum.SendAddonMessageResult.Success
 
 local channelName = CHANNEL
 local lastPin, lastCall, lastPass = 0, 0, -PASS_GAP
-local lastFrom, known = {}, {}
+local lastFrom, known, heard = {}, {}, {}
+local login = GetTime()
 
 local function Keys(list)
 	local keys = {}
@@ -62,7 +63,7 @@ function ns.Decode(message)
 		if notice.guild == "" or strlenutf8(notice.guild) > 24 then return end
 	else
 		notice.class = RAID_CLASS_COLORS[name] and name or nil
-		notice.level = Clamp(tonumber(level) or 1, 1, GetMaxPlayerLevel())
+		notice.level = Clamp(tonumber(level:match("^%d+$")) or 1, 1, GetMaxPlayerLevel())
 	end
 	return notice
 end
@@ -81,13 +82,20 @@ function ns.MyNotice()
 	return notice
 end
 
+local function Standing()
+	return IsInGuild() and "member" or "free"
+end
+
 local function Pin()
-	local notice = ns.db.notice.isPinned and ns.MyNotice()
+	local pinned = ns.db.notice.isPinned
+	if not pinned then return end
+	if pinned ~= Standing() then return ns.SetPinned(false) end -- joined or left a guild since
+	local notice = ns.MyNotice()
 	if notice and Send(ns.Encode(notice)) then lastPin = GetTime() end
 end
 
 function ns.SetPinned(pinned)
-	ns.db.notice.isPinned = pinned or nil
+	ns.db.notice.isPinned = pinned and Standing() or nil
 	if pinned then Pin() else Send("X;" .. VERSION) end
 	ns.Refresh()
 end
@@ -95,7 +103,8 @@ end
 -- LookingForGroup and Trade come in dozens of numbered copies and everybody hears only one of each.
 -- So whoever hears a notice passes it on, unless somebody else was faster.
 function ns.PassOn(notice)
-	C_Timer.After(math.random(5, 60), function()
+	heard[notice.by] = GetTime()
+	C_Timer.After(5 + math.random() * 55, function()
 		local now, author = GetTime(), notice.by
 		if not ns.db.share or now - lastPass < PASS_GAP or now - (known[author] or -PASS_AGAIN) < PASS_AGAIN then return end
 		local head = table.concat({
@@ -115,6 +124,7 @@ local function PassedOn(message, sender)
 	author, channel = ns.Clean(author), ns.Clean(channel)
 	if author == "" or strlenutf8(author) > 40 or strlenutf8(channel) > 40 then return end
 	known[author] = GetTime()
+	if GetTime() - (heard[author] or -PASS_AGAIN) < PASS_AGAIN then return end -- the player's own chat had the whole line
 	local notice = ns.db.listen and author ~= ns.me and not C_FriendList.IsIgnored(author) and ns.Parse(text)
 	if not notice then return end
 	notice.server, notice.channel, notice.via = server, channel, sender
@@ -133,21 +143,24 @@ local function Received(prefix, message, _, sender)
 	if sender == ns.me then return end
 	if message:sub(1, 1) == "?" then
 		lastCall = GetTime()
-		if ns.db.notice.isPinned and GetTime() - lastPin > QUIET then C_Timer.After(math.random(1, 20), Pin) end
+		if ns.db.notice.isPinned and GetTime() - lastPin > QUIET then
+			lastPin = GetTime()
+			C_Timer.After(math.random() * 20, Pin)
+		end
 		return
 	end
-	local passed = message:sub(1, 1) == "C"
+	local passed, down = message:sub(1, 1) == "C", message:sub(1, 1) == "X"
 	local key = passed and "C" .. sender or sender
-	if C_FriendList.IsIgnored(sender) or GetTime() - (lastFrom[key] or -10) < 10 then return end
+	if C_FriendList.IsIgnored(sender) or not down and GetTime() - (lastFrom[key] or -10) < 10 then return end
 	lastFrom[key] = GetTime()
 	if passed then return PassedOn(message, sender) end
 	known[sender] = GetTime()
-	if message:sub(1, 1) == "X" then
-		ns.db.players[sender] = nil
+	if down then
+		ns.db.players[sender], ns.db.loose[sender] = nil, nil
 		for _, guild in pairs(ns.db.guilds) do
 			if guild.notice and guild.notice.pinned and guild.notice.by == sender then guild.notice = nil end
 		end
-		return ns.Refresh()
+		return ns.Refresh(true)
 	end
 	local notice = ns.Decode(message)
 	if notice then ns.Keep(notice, sender) end
@@ -164,12 +177,13 @@ end
 
 local function Join(try)
 	if not ns.db.share or GetChannelName(channelName) > 0 then return end
-	-- General and Trade come first, or they lose their usual numbers.
-	if GetChannelName(1) == 0 then return C_Timer.After(30, function() Join(try) end) end
+	-- General and Trade come first, or they lose their usual numbers. Not everybody has them, though.
+	if GetChannelName(1) == 0 and GetTime() - login < 120 then return C_Timer.After(10, function() Join(try) end) end
 	JoinTemporaryChannel(channelName)
 	C_Timer.After(5, function()
 		if GetChannelName(channelName) > 0 then
 			Pin()
+			ns.Refresh()
 		elseif try < 3 then
 			channelName = CHANNEL .. try + 1
 			Join(try + 1)
@@ -177,9 +191,16 @@ local function Join(try)
 	end)
 end
 
+function ns.IsConnected()
+	return ns.db.share and GetChannelName(channelName) > 0
+end
+
 function ns.SetSharing(share)
 	ns.db.share = share
-	if share then Join(1) else LeaveChannelByName(channelName) end
+	if share then return Join(1) end
+	Send("X;" .. VERSION)
+	LeaveChannelByName(channelName)
+	ns.Refresh()
 end
 
 ns.On("PLAYER_LOGIN", function()

@@ -1,7 +1,7 @@
 local ADDON, ns = ...
 
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
-local INK, FADED, RED, GREEN = { 0.15, 0.09, 0.04 }, { 0.40, 0.28, 0.16 }, { 0.52, 0.10, 0.06 }, { 0.12, 0.34, 0.10 }
+local INK, FADED, RED, GREEN = { 0.15, 0.09, 0.04 }, { 0.30, 0.20, 0.10 }, { 0.52, 0.10, 0.06 }, { 0.12, 0.34, 0.10 }
 ns.MEDIA, ns.INK, ns.FADED, ns.RED, ns.GREEN = MEDIA, INK, FADED, RED, GREEN
 
 function ns.Text(parent, font, color)
@@ -72,17 +72,38 @@ local function Matches(notice, filter)
 	return true
 end
 
-local function Rank(guild, key)
+local function Rank(guild, key, notice)
 	local rank = 0
-	if guild.notice then rank = rank + (guild.notice.pinned and 40 or 25) end
+	if notice then rank = rank + (guild.notice and guild.notice.pinned and 40 or 25) end
 	if guild.met then rank = rank + 30 end
 	if ns.near[key] then rank = rank + 5 + 2 * CountTable(ns.near[key]) end
 	if guild.count then rank = rank + math.min(guild.count, 50) / 10 end
 	return rank - math.min(time() - guild.seen, 864000) / 86400
 end
 
+local function Ignored(notice)
+	return C_FriendList.IsIgnored(notice.by) or notice.via and C_FriendList.IsIgnored(notice.via)
+end
+
 local function Reachable(notice)
+	-- A pinned request repeats every five minutes for as long as its author is online.
+	if Ignored(notice) or notice.pinned and notice.kind == "player" and time() - notice.at > 1200 then return end
 	return not notice.server or notice.server == "" or ns.db.servers[notice.server]
+end
+
+-- Notices that name a guild while the server has not listed their author in it yet, the newest one for each guild.
+local function Claims()
+	local claims = {}
+	for _, notice in pairs(ns.db.loose) do
+		local key = notice.guild and Reachable(notice) and notice.guild:lower()
+		if key and not (claims[key] and claims[key].at > notice.at) then claims[key] = notice end
+	end
+	return claims
+end
+
+-- What hangs on a card: the guild's own notice, or else a claim.
+function ns.NoticeOf(entry)
+	return entry.guild and (entry.guild.notice or Claims()[entry.key]) or entry.notice
 end
 
 local function Collect(view, search)
@@ -94,21 +115,23 @@ local function Collect(view, search)
 			end
 		end
 	else
-		local mine = GetGuildInfo("player")
+		local mine, claims = GetGuildInfo("player"), Claims()
 		for key, guild in pairs(ns.db.guilds) do
-			local notice = guild.notice
-			if notice and not Reachable(notice) then notice = nil end
+			if guild.notice and Ignored(guild.notice) then guild.notice = nil end
+			local notice = guild.notice or claims[key]
 			local show = filter.show == "all" and not guild.hidden or filter.show == "notice" and notice and not guild.hidden
 				or filter.show == "met" and guild.met or filter.show == "saved" and guild.saved or filter.show == "hidden" and guild.hidden
 			if show and guild.name ~= mine and Matches(notice, filter) and key:find(search, 1, true) then
-				list[#list + 1] = { key = key, name = guild.name, guild = guild, rank = Rank(guild, key) }
+				list[#list + 1] = { key = key, name = guild.name, guild = guild, rank = Rank(guild, key, notice) }
 			end
 		end
 		if filter.show == "all" or filter.show == "notice" then
 			for author, notice in pairs(ns.db.loose) do
 				local name = notice.guild or "Notice by " .. author
-				if Matches(notice, filter) and Reachable(notice) and name:lower():find(search, 1, true) then
-					list[#list + 1] = { author = author, name = name, notice = notice, rank = 20 }
+				local key = name:lower()
+				local shown = notice.guild and (ns.db.guilds[key] or claims[key] ~= notice)
+				if not shown and Matches(notice, filter) and Reachable(notice) and key:find(search, 1, true) then
+					list[#list + 1] = { author = author, name = name, notice = notice, rank = notice.pinned and 38 or 20 }
 				end
 			end
 		end
@@ -127,8 +150,9 @@ local CARD_WIDTH, CARD_HEIGHT = 246, 104
 local function CardStatus(entry)
 	local guild = entry.guild
 	if not guild then
-		local level = entry.notice.level
-		return (entry.player and level and "Level " .. level .. ", " or "") .. ns.Ago(entry.notice.at), FADED
+		local level, ago = entry.notice.level, ns.Ago(entry.notice.at)
+		if entry.player then return level and ("Level %d, %s"):format(level, ago) or ago, FADED end
+		return (entry.notice.pinned and "Pinned " or "In chat ") .. ago, FADED
 	end
 	if guild.countAt and time() - guild.countAt < 3600 then
 		if guild.count == 0 then return "Nobody online, looked " .. ns.Ago(guild.countAt), RED end
@@ -193,7 +217,7 @@ end
 function Card:Refresh()
 	local entry = self.entry
 	local guild = entry.guild
-	local notice = entry.notice or guild and guild.notice
+	local notice = ns.NoticeOf(entry)
 	self.title:SetText(entry.name)
 	local status, color = CardStatus(entry)
 	self.status:SetText(status)
@@ -231,7 +255,7 @@ end
 
 -- One click on a card is also the click the server needs.
 function ns.Look(entry)
-	if entry.author then return ns.AskPlayer(entry.author) end
+	if entry.author and not entry.notice.guild then return ns.AskPlayer(entry.author) end
 	return ns.AskGuild(entry.name)
 end
 
@@ -262,6 +286,7 @@ window:EnableMouse(true)
 window:SetMovable(true)
 window:SetClampedToScreen(true)
 window:SetTitle("Enlist")
+window.CloseButton:SetScript("OnClick", function() window:Hide() end) -- the template's own way is refused in combat
 window:SetPortraitTextureRaw(MEDIA .. "Icon")
 local round = window.PortraitContainer:CreateMaskTexture()
 round:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
@@ -285,7 +310,7 @@ search.Instructions:SetText("Guild name")
 search:HookScript("OnTextChanged", function() window.stale = true ns.Refresh() end)
 search:SetScript("OnEnterPressed", function(self)
 	local name = strtrim(self:GetText())
-	if window.view == "guilds" and name ~= "" then ns.AskGuild(name) end
+	if window.view == "guilds" and name ~= "" and not ns.AskGuild(name) then return end
 	self:ClearFocus()
 end)
 
@@ -309,13 +334,15 @@ ns.SetupMenu(filter, function(_, root)
 			ns.Refresh()
 		end)
 	end
-	root:CreateTitle("Show")
-	Choice(root, "show", "All guilds", "all")
-	Choice(root, "show", "Guilds with a notice", "notice")
-	Choice(root, "show", "Guilds I grouped with", "met")
-	Choice(root, "show", "Saved guilds", "saved")
-	Choice(root, "show", "Hidden guilds", "hidden")
-	root:CreateDivider()
+	if window.view ~= "players" then
+		root:CreateTitle("Show")
+		Choice(root, "show", "All guilds", "all")
+		Choice(root, "show", "Guilds with a notice", "notice")
+		Choice(root, "show", "Guilds I grouped with", "met")
+		Choice(root, "show", "Saved guilds", "saved")
+		Choice(root, "show", "Hidden guilds", "hidden")
+		root:CreateDivider()
+	end
 	local languages = root:CreateButton("Language")
 	Choice(languages, "lang", "Any", nil)
 	for _, entry in ipairs(ns.LANGUAGES) do Choice(languages, "lang", entry[2], entry[1]) end
@@ -419,6 +446,7 @@ end
 
 function ns.Open(view)
 	window.view, window.selected, window.stale = view, nil, true
+	search:SetText("")
 	search.Instructions:SetText(view == "players" and "Player name" or "Guild name")
 	window:Update()
 end
@@ -439,23 +467,30 @@ function window:Update()
 	nearby:SetShown(self.view == "guilds")
 	ns.form:SetShown(not onBoard)
 
-	if onBoard and self.stale then
-		self.stale = nil
+	if onBoard and (self.stale or self.news and not board:IsMouseOver()) then
+		local keep = not self.stale
+		self.stale, self.news = nil, nil
 		local list = Collect(self.view, search:GetText():lower())
 		self.shown = #list
-		box:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.DiscardScrollPosition)
+		box:SetDataProvider(CreateDataProvider(list), keep)
 	elseif onBoard then
 		box:ForEachFrame(Card.Refresh)
 	end
 	empty:SetShown(onBoard and self.shown == 0)
-	if self.view == "players" then
-		empty:SetText("Nobody is looking for a guild right now. Requests from chat and from other Enlist users show up here.")
+	local f, typed = ns.db.filter, strtrim(search:GetText()):lower()
+	if f.lang or f.focus or self.view == "guilds" and f.show ~= "all" then
+		empty:SetText("Nothing matches your filter. Language and focus are only known from notices.")
+	elseif self.view == "players" then
+		empty:SetText(typed ~= "" and "Nobody with that name is looking for a guild."
+			or "Nobody is looking for a guild right now. Requests from chat and from other Enlist users show up here.")
 	elseif ns.IsAsking() then
 		empty:SetText("Asking the server ...")
-	elseif ns.missed and ns.missed == strtrim(search:GetText()):lower() then
+	elseif typed ~= "" and typed == (GetGuildInfo("player") or ""):lower() then
+		empty:SetText("That is your own guild. The board only shows the others.")
+	elseif ns.missed and ns.missed == typed then
 		empty:SetText("Nobody from a guild with that name is online right now.")
-	elseif search:GetText() ~= "" then
-		empty:SetText("Not on your board yet. Press Enter to ask the server for this guild.")
+	elseif typed ~= "" then
+		empty:SetText("Not on your board yet. Press Enter to ask the server for this guild. It answers one question every five seconds.")
 	else
 		empty:SetText("Nothing here yet. Ask the server for guilds near your level, or type a name and press Enter.")
 	end
@@ -488,7 +523,9 @@ window:SetScript("OnShow", function(self)
 	if self.view == "guilds" and not next(ns.near) then ns.AskNearby() end
 	ns.CallNotices()
 	self:Update()
-	self.ticker = C_Timer.NewTicker(0.25, UpdateButton)
+	self.ticker = C_Timer.NewTicker(0.25, function()
+		if self.news and self.view ~= "form" and not board:IsMouseOver() then self:Update() else UpdateButton() end
+	end)
 end)
 window:SetScript("OnHide", function(self)
 	PlaySound(SOUNDKIT.IG_QUEST_LOG_CLOSE)

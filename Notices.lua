@@ -218,24 +218,29 @@ function ns.Parse(raw)
 	return notice
 end
 
--- A guild looks for you, or the other way round. Pinned notices outrank what somebody shouted in chat.
+-- Pinned notices outrank what somebody shouted in chat.
+local function Outranks(notice, old)
+	return notice.pinned or not (old and old.pinned)
+end
+
+-- A guild looks for you, or the other way round.
 function ns.Keep(notice, author)
 	notice.by, notice.at = author, time()
 	if notice.kind == "player" then
-		local old = ns.db.players[author]
-		if not (old and old.pinned and not notice.pinned) then ns.db.players[author] = notice end
-	else
-		local name = ns.guildOf[author] or notice.sure and notice.guild
-		if not name then
-			-- Waits under its author until the server tells us the guild.
-			ns.db.loose[author] = notice
-		elseif not ns.IsMine(name) then
-			local guild = ns.Guild(name, true)
-			if not (guild.notice and guild.notice.pinned and not notice.pinned) then guild.notice = notice end
-			guild.seen = time()
-		end
+		if Outranks(notice, ns.db.players[author]) then ns.db.players[author] = notice end
+		return ns.Refresh(true)
 	end
-	ns.Refresh()
+	-- What comes through the hidden channel proves nothing. It waits under its author until the server names the guild.
+	local name = ns.guildOf[author] or not (notice.pinned or notice.via) and notice.sure and notice.guild
+	if ns.IsMine(name or notice.guild or "") then return end
+	if name then
+		local guild = ns.Guild(name, true)
+		if Outranks(notice, guild.notice) then guild.notice = notice end
+		guild.seen = time()
+	elseif Outranks(notice, ns.db.loose[author]) then
+		ns.db.loose[author] = notice
+	end
+	ns.Refresh(true)
 end
 
 local function Heard(text, author, _, _, _, _, zoneChannel, _, channel, _, _, guid)
