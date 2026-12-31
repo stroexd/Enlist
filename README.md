@@ -6,6 +6,8 @@ Look before you join. A guild board for WoW: Forever that shows who is really on
 
 Every guild says it is active. Forever has no guild finder to check that, and the recruitment messages in chat all sound the same. Enlist asks the server instead.
 
+![The board with a guild opened: 35 online, their classes, levels and zones, and the guild's notice](.github/screenshots/board.jpg)
+
 ## What it does
 
 - **Shows who is online.** Click a guild and see how many members are on right now, their classes and levels, and what they are doing. It comes from the game's own /who list, not from what the guild says about itself.
@@ -16,6 +18,10 @@ Every guild says it is active. Forever has no guild finder to check that, and th
 - **Remembers for you.** Guilds you saved, guilds you grouped with, and how many people were online when you looked before.
 
 Enlist never whispers or invites anyone, and it writes nothing in chat by itself.
+
+![The form for your own notice with a preview next to it](.github/screenshots/notice.jpg)
+
+The guilds and names in the pictures are made up.
 
 ## How to open it
 
