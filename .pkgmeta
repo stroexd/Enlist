@@ -1,0 +1,9 @@
+package-as: Enlist
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - Art
+  - README.md

@@ -1,0 +1,20 @@
+## Interface: 16001
+## Title: Enlist - Guild Finder
+## Notes: Find a guild and see who is really online before you join.
+## Author: Stroe
+## Version: @project-version@
+## Category: Guild
+## IconTexture: Interface\AddOns\Enlist\Media\Icon
+## SavedVariablesPerCharacter: EnlistDB
+## AddonCompartmentFunc: Enlist_Toggle
+## X-License: MIT
+## X-Website: https://github.com/stroexd/Enlist
+
+Core.lua
+Notices.lua
+Who.lua
+Channel.lua
+Window.lua
+Page.lua
+Form.lua
+Report.lua

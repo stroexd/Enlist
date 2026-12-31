@@ -1,0 +1,26 @@
+name: Bug report
+description: Something in Enlist does not work as it should.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you get instead? A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: addon
+    attributes:
+      label: Enlist version
+      description: The addon fills this in when you use its "Report a bug" button.
+  - type: input
+    id: game
+    attributes:
+      label: Game version
+  - type: textarea
+    id: error
+    attributes:
+      label: Last error
+      description: Also filled in by the addon. "none" is fine.
+      render: text
