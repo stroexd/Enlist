@@ -7,6 +7,7 @@
 ## IconTexture: Interface\AddOns\Enlist\Media\Icon
 ## SavedVariablesPerCharacter: EnlistDB
 ## AddonCompartmentFunc: Enlist_Toggle
+## X-Curse-Project-ID: 1924605
 ## X-License: MIT
 ## X-Website: https://github.com/stroexd/Enlist
 

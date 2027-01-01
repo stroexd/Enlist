@@ -21,6 +21,8 @@ Enlist never whispers or invites anyone, and it writes nothing in chat by itself
 
 ![The form for your own notice with a preview next to it](.github/screenshots/notice.jpg)
 
+![Further down on a guild page: how many were online at your earlier looks, and who is online now](.github/screenshots/online.jpg)
+
 The guilds and names in the pictures are made up.
 
 ## How to open it
